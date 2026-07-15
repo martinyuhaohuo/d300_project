@@ -1,0 +1,1698 @@
+\documentclass{article}
+
+% The authors should use one of these tracks.
+% Before accepting by the NeurIPS conference, select one of the options below.
+% 0. "default" for submission
+\usepackage[preprint]{neurips_2025}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{multirow}
+% Note. For the workshop paper template, both \title{} and \workshoptitle{} are required, with the former indicating the paper title shown in the title and the latter indicating the workshop title displayed in the footnote. 
+\title{LASSO Regularization for Multi-periods Difference-in-Differences: A Simulation Study}
+
+\author{
+  Word Count: 3492 \\
+  Submission Date: 3 April 2026 \\
+  BGN: 6516B \\
+}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+
+The standard Difference-in-Differences (DiD) framework relies on the parallel trends assumption, which is often unlikely to hold in practice. 
+A common solution is to impose conditional parallel trends, that is the parallel trends hold after conditioning on observable covariates.
+However, in high-dimensional settings, where the number of covariates is large relative to sample size, using parametric methods for DiD with conditional parallel trends may lead to overfitting and efficiency loss.
+Such settings may arise because researchers include a large set of covariates or higher order terms to ensure the plausibility of conditional parallel trends.
+
+LASSO is a regularization technique that can help in this high-dimensional setting.
+This paper evaluates the finite-sample performance of LASSO-regularized nuisance estimation in a multi-period DiD framework.
+It compares Regression Adjustment (RA), Inverse Probability Weighting (IPW), and Augmented Inverse Probability Weighting (AIPW) estimators in a high-dimensional setting when parallel trend holds conditional on a sparse set of covariates.
+The simulation results show that when combined with AIPW estimator, LASSO regularization can improve the precision of causal estimates relative to unregularized estimators.
+However, the performance may deteriorate in the case of weak overlap.
+
+The remainder of the paper proceeds as follows.
+Section 2 introduces ATT estimators for DiD under conditional parallel trends and discuss their combination with LASSO regularization.
+Section 3 presents the simulation design and section 4 reports the simulation result.
+Finally, section 5 discusses the broader implication of the findings.
+
+\section{Difference-in-Difference Estimators}
+
+DiD is a widely-used framework for estimating causal effects in quasi-experimental settings.
+The canonical DiD involves two-periods and two-groups: both groups are untreated in the first period, and one group receives treatment at the second period.
+Identification relies on two assumptions.
+First, in the absence of treatment, the treated and untreated groups would follow parallel trends.
+Second, treatment has no impact prior to implementation.
+Under these assumptions, the average treatment effect on the treated (ATT) can be identified using a linear regression with two-way fixed effects (TWFE):
+$$
+Y_{i,t} = \alpha_i + \theta_t + (\mathbf{1}[t = 2] D_i)\beta + \epsilon_{i,t} \: \text{(Formula 1)}
+$$
+Recent developments in DiD literature extend this framework in two directions.
+First, parallel trends have been relaxed to conditional parallel trends.
+Second, the framework has been generalized to accommodate multiple groups, multiple periods, and staggered treatment adoption.
+
+\subsection{DiD with Conditional Parallel Trend}
+
+The unconditional parallel trends may fail in practice when confounding factors has a time-varying effect on untreated potential outcome.
+To strengthen the plausibility of the identification assumption, researchers usually impose conditional parallel trends.
+Under conditional parallel trends, treated and untreated units would have same average changes in untreated potential outcomes after conditioning on pre-treatment covariates.
+Introducing conditional parallel trends also requires an overlap assumption: for some $\epsilon > 0$, $P(D_i = 1 | X_i) < 1- \epsilon$ and $P(D_i = 1) > 0$, where $D_i$ denotes treatment status in the second period and $X_i$ denotes pre-treatment covariates (Roth et al., 2023).
+Under conditional parallel trends, overlap, and no-anticipation, ATT can be identified as:
+\begin{align*}
+ATT &= E[E[Y_{i, 2}(1) - Y_{i, 2}(0) \mid D_i = 1, X_i] \mid D_i = 1] \\
+&= E[E[\Delta Y_{i} \mid D_i = 1, X_i] - E[\Delta Y_{i} \mid D_i = 0, X_i] |D_i = 1] \: \text{(Formula 2)}
+\end{align*}
+where $\Delta Y_{i} = Y_{i, 2} - Y_{i, 1}$, $Y_{i, t}$ denotes outcome for individual $i$ in period $t$, and $Y_{i, t}(d)$ denotes the potential outcome under treatment status $d$.
+
+A parametric approach to estimate ATT is to extend the TWFE regression in Formula 1 by interacting time with pre-treatment covariates:
+$$
+Y_{i,t} = \alpha_i + \theta_t + (\mathbf{1}[t = 2] D_i)\beta + (\mathbf{1}[t = 2]) X_i' \gamma + \epsilon_{i,t} \: \text{(Formula 3)}
+$$
+However, $\hat \beta$ is not consistent for ATT when treatment effects are heterogenous in $X_i$ (Meyer, 1995).
+The intuition is that Formula 3 is equivalent to regressing $\Delta Y_{i}$ on $D_i$ and $X_i$.
+If the treatment effect varies with $X_i$, there would be a bias due to omitting the interaction term $D_iX_i$.
+
+Heckman et al. (1998) proposed an alternative estimator based on the last line in Formula 2.
+Since $\tau = ATT = E[\Delta Y_{i} - E[\Delta Y_{i} \mid D_i = 0, X_i] |D_i = 1]$, an estimator of ATT is:
+$$
+\hat \tau = \mathbb{E}_n[\frac{D_i}{\mathbb{E}_n[D_i]}(\Delta Y_{i} - \hat m(X_i))] \: \text{(Formula 4)}
+$$ 
+where $\hat m(X_i)$ is an estimate of the conditional expectation function of the outcome of untreated units $E[\Delta Y_{i} \mid D_i = 0, X_i]$.
+This regression adjustment (RA) estimator is consistent if $m(X_i)$ is correctly specified.
+
+Another consistent estimator of ATT is the inverse probability weighting (IPW) estimator (Abadie, 2005).
+Given that $\Delta Y_{i}$ is the change in outcome for unit $i$, conditional parallel-trends assumption implies conditional mean independence for $\Delta Y_{i}(0)$ with respect to $D_i$.
+Together with the overlap assumption, this makes identification of ATT in DiD framework closely related to ATT identification in cross-sectional setting with conditional unconfoundedness.
+This motivates the use of an IPW estimator:
+$$
+\hat \tau = \mathbb{E}_n[(\frac{D_i}{\mathbb{E}_n[D_i]} - \frac{\frac{\hat p(X_i)D_i}{1- \hat p(X_i)}}{\mathbb{E}_n[\frac{\hat p(X_i)D_i}{1- \hat p(X_i)}]})(\Delta Y_{i})] \: \text{(Formula 5)}
+$$
+where $\hat p(X_i)$ is an estimate of the propensity score $E[D_i \mid X_i]$.
+This estimator is consistent if $p(X_i)$ is correctly specified.
+
+The IPW estimator can be extended to an augmented inverse probability weighting (AIPW) estimator, which is doubly robust (Sant’Anna \& Zhao, 2020).
+$$
+\hat \tau = \mathbb{E}_n[(\frac{D_i}{\mathbb{E}_n[D_i]} - \frac{\frac{\hat p(X_i)D_i}{1- \hat p(X_i)}}{\mathbb{E}_n[\frac{\hat p(X_i)D_i}{1- \hat p(X_i)}]})(\Delta Y_{i} - \hat m(X_i))] \: \text{(Formula 6)}
+$$
+This estimator is closely related to the cross-sectional AIPW estimator, with the outcome variable replaced with change in outcome over time (Moodie et al., 2018).
+When either the propensity score $p(X_i)$ or the outcome model $m(X_i)$ is correctly specified, the AIPW estimator remains consistent.
+
+\subsection{DiD with Multiple Periods}
+
+For multi-period DiD with staggered treatment adoption, a generalized TWFE regression can lead to biased estimates of dynamic ATT.
+Sun and Abraham (2021) show that when treatment effects are heterogenous across treatment cohorts, TWFE estimates are biased by cross-lag contamination.
+To address this, Callaway and Sant’Anna (2021) propose using the group-time ATT as the estimand.
+They also extend the RA, IPW, and AIPW estimators to multi-period setting with staggered treatment adoption and conditional parallel trends:
+$$
+\hat \tau(g,t)_{RA} = \mathbb{E}_n[\frac{G_g}{\mathbb{E}_n[G_g]}(Y_{i, t} - Y_{i, g-1} - \hat m_{g, t}(X_i))] \: \text{(Formula 7)}
+$$
+$$
+\hat \tau(g,t)_{IPW} = \mathbb{E}_n[(\frac{G_g}{\mathbb{E}_n[G_g]} - \frac{\frac{\hat p_{g, t}(1 - D_{i, t})(1 - G_g)}{1- \hat p_{g, t}}}{\mathbb{E}_n[\frac{\hat p_{g, t}(1 - D_{i, t})(1 - G_g)}{1- \hat p_{g, t}}]})(Y_{i, t} - Y_{i, g-1})] \: \text{(Formula 8)}
+$$
+$$
+\hat \tau(g,t)_{AIPW} =  \mathbb{E}_n[(\frac{G_g}{\mathbb{E}_n[G_g]} - \frac{\frac{\hat p_{g, t}(1 - D_{i, t})(1 - G_g)}{1- \hat p_{g, t}}}{\mathbb{E}_n[\frac{\hat p_{g, t}(1 - D_{i, t})(1 - G_g)}{1- \hat p_{g, t}}]})(Y_{i, t} - Y_{i, g-1} - \hat m_{g, t}(X_i))] \: \text{(Formula 9)}
+$$
+where $G_g = 1$ indicates unit $i$ is first treated in period $g$, $D_{i, t} = 0$ indicates unit $i$ has not yet been treated by period $t$, and $\tau(g, t)$ denotes ATT at period $t$ for the cohort $g$.
+The nuisance functions are the outcome model $m_{g, t}(X_i) = E[Y_{i, t} - Y_{i, g-1} \mid D_{i,t} = 0, G_g = 0, X_i]$ and the generalized propensity scores $p_{g, t}(X_i) = E[G_g \mid G_g + (1 - D_{i,t})(1 - G_g), X_i]$.
+Under multi-period analogues of conditional parallel-trends, no-anticipation, and overlap, Callaway and Sant’Anna (2021) show that the RA, IPW, and AIPW estimators are consistent for group-time ATT, provided that the nuisance functions are correctly specified.
+This study focuses on these three estimators, as the multi-period framework is most common in empirical practice.
+
+\subsection{DiD with Regularization}
+
+The nuisance functions $m_{g, t}(X_i)$ and $p_{g, t}(X_i)$ are generic functions.
+When the covariate vector $X_i$ is high-dimensional and only a spare subset of covariates is relevant, LASSO can be used to estimate these nuisance functions.
+However, using LASSO creates challenge on statistical inference.
+The consistency of RA and IPW estimators relies on consistent estimation of nuisance functions, while AIPW estimator requires at least one of the two nuisance functions to be consistent.
+When LASSO linear/logistic regressions are used to estimate these nuisance functions, they introduce regularization bias by shrinking coefficients toward zero and potentially excluding covariates with weak but non-zero coefficients (Belloni et al., 2014).
+As a result, the RA and IPW estimators may become inconsistent.
+Besides, once regularization bias enters the estimator, the asymptotic distribution of the estimator is no longer guaranteed (Kennedy, 2016).
+
+The AIPW estimator, however, can still support valid inference when LASSO is used to estimate nuisance functions.
+This result does not rely on the double-robustness property, but rather on the Neyman orthogonality of the underlying moment condition.
+Chang (2020) shows that the score function for AIPW estimator in two-period DiD is Neyman orthogonal, and Callaway et al. (2023) extends this result to multi-period DiD.
+Neyman orthogonality implies that small errors in nuisance estimation have no first order impact on the moment condition.
+When this property is combined with cross-fitting, which removes the dependence between individual scores and nuisance estimates by constructing them on different subsamples, and when nuisance estimation errors converge at a rate faster than $o(n^{-\frac{1}{4}})$, the first order effect of nuisance estimation error becomes asymptotically negligible (Chernozhukov et al., 2018).
+Under a sparsity condition of the form:
+$$
+\frac{S^2logP}{N} \to 0 \: \text{(Formula 11)}
+$$
+where $N$ denotes sample size, $P$ denotes covariate space dimension, and $S$ denotes number of relevant covariates, both LASSO and logistic LASSO can achieve the required convergence rate (Belloni et al., 2013; Belloni et al., 2014).
+This convergence rate is also sufficient to eliminate the higher-order effects from nuisance estimation error (Ahrens et al., 2026).
+Therefore, the combination of Neyman orthogonality and cross-fitting allows valid statistical inference on causal effects when LASSO/logistic LASSO are used.
+
+\section{Simulation Design}
+
+To evaluate the finite-sample performance of the theoretically-justified LASSO-regularized AIPW estimator, this study specifies the following data generation process (DGP).
+The basic structure of the DGP follows Callaway et al. (2023).
+Let $Y_{i,t}(0)$ denotes the untreated potential outcome for unit $i$ at time $t$, which is defined as:
+$$
+Y_{i,t}(0) = \alpha_{i} + t + t \cdot X_{i}' \beta + \epsilon_{i, t} \: \text{(Formula 12)}
+$$
+where $\alpha_{i} \sim \mathcal{N}(g, 1)$ is a unit-specific effect with mean varying across treatment cohorts, and $\epsilon_{i, t} \sim \mathcal{N}(0, 1)$ is an error term.
+The covariate vector $X_{i}$ consists of pre-treatment unit-level characteristics that have time-linear effects on untreated potential outcomes.
+To represent a high-dimensional setting, the dimension of $X_i$, denoted as $P$, is set to be 100, 200, or 500, and the covariates are generated through a standard multivariate normal distribution, $X_i \sim \mathcal{N}(0, I_P)$.
+The sparse coefficient vector
+$$
+\beta = \frac{3}{2} \cdot [1, \frac{1}{2^2}, \frac{1}{3^2}, ..., \frac{1}{K^2}, 0, ..., 0]' \: \text{(Formula 13)}
+$$ 
+captures the effect of covariates on the untreated potential outcome trends, where $K = 20$ denotes the number of relevant covariates.
+
+Let $Y_{i,t}(g)$ denotes the potential outcome for unit $i$ at period $t$ if the unit is firstly treated in period $g$, and it is defined as:
+$$
+Y_{i,t}(g) = Y_{i,t}(0) + (t - g + 1) \: \text{(Formula 14)}
+$$
+The treatment effect in period $t$ for the unit first treated in period $g$ is $t - g + 1$. 
+Therefore, the group-time ATT in period $t$ for the cohort $g$ is $t - g + 1$.
+The treatment adoption time $G_i$ is assigned based on a multinominal logistic model:
+$$
+Pr(G_i = g | X_i) = \frac{exp(X_i' \gamma_g)}{\sum_{k \in G}{exp(X_i' \gamma_k)}} \: \text{(Formula 15)}
+$$ 
+where 
+$$
+\gamma_g = \frac{2}{3}g \cdot [1, \frac{1}{2^2}, \frac{1}{3^2}, ... , \frac{1}{K^2}, 0, ..., 0]' \: \text{(Formula 16)}
+$$
+The set of treatment cohorts is $G = [2, 3, 4, 5]$.
+There is no never-treated cohort in this simulation to mimic empirical settings in which treatment is finally adopted by all cohorts.
+However, this implies that the group-time ATT can only be identified for the first three cohorts and for periods before the last cohort receives treatment.
+
+\begin{figure}
+  \centering
+  \includegraphics[scale=0.4]{figure/covariates.png}
+  \caption{Mean Pre-treatment Covariates by Treatment Cohorts}
+\end{figure}
+
+\begin{figure}
+  \centering
+  \includegraphics[scale=0.4]{figure/trends.png}
+  \caption{Mean Observed and Counterfactual Outcomes over Time by Treatment Cohorts}
+\end{figure}
+
+In the population, the treatment-time assignment above implies unconditional assignment probability of 29\%, 21\%, 21\%, and 29\% for $g = 2, 3, 4, 5$.
+This imbalance in treatment time reflects empirical settings in which observations is uneven across cohorts and allows the simulation to evaluate the estimators under varying degree of overlaps.
+Figure 1 illustrates population means of pre-treatment covariates by cohort: units treated earlier tend to have lower values of relevant covariates.
+Given that relevant covariates also have time-varying effects on the untreated potential outcome $Y_{i,t}(0)$, slopes of untreated potential outcome trends differ across cohorts, as illustrated in Figure 2.
+Therefore, the parallel trends hold only after conditioning on relevant covariates.
+In the simulation, the number of time periods is $T=5$, the number of units in each period is $N=1000$, and the number of repetitions is 500.
+The simulated data forms a balanced panel with 5000 observations.
+
+\subsection{Estimators}
+
+The simulation evaluates the following group-time ATT estimators:
+\begin{itemize}
+
+\item RA LASSO: RA estimator with $m_{g, t}(X_i)$ estimated using LASSO-regularized linear regression
+
+\item IPW LASSO: IPW estimator with $p_{g, t}(X_i)$ estimated using LASSO-regularized logistic regression
+
+\item AIPW LASSO: AIPW estimator with $m_{g, t}(X_i)$ estimated using LASSO-regularized linear regression and $p_{g, t}(X_i)$ estimated using LASSO-regualrized logistic regression
+
+\item AIPW CF: AIPW estimator that uses the same LASSO nuisance estimators as AIPW LASSO but implements cross-fitting
+
+\item AIPW OLS: AIPW estimator with $m_{g, t}(X_i)$ estimated using OLS and $p_{g, t}(X_i)$ estimated using logistic regression with full set of covariates
+
+\item IPW ORACLE: IPW estimator using true generalized propensity scores
+
+\end{itemize}
+
+Cross-validation is used to select the penalty parameter for LASSO/logistic LASSO.
+For group-time ATT of each cohort $g$ at time $t$, the sample consisting of treated and not-yet treated units is split into $K = 5$ random folds. 
+For each fold $k \in [1, ..., K]$, a set of LASSO/logistic LASSO models with different penalty parameter $a \in [0.01, 0.05, 0.1, 0.5, 1]$ is estimated using the observations outside fold $k$.
+These fitted models are used to predict the nuisance functions in the $k$-th leave-out fold, and the corresponding mean squared prediction errors are computed.
+The penalty parameter is selected as the value that minimizes the average prediction error across folds.
+For the RA LASSO, IPW LASSO, and AIPW LASSO estimators, the models with the optimal penalty are re-fitted on the full sample to generate nuisance estimation.
+For AIPW CF estimator, the leave-out-fold nuisance predictions generated by the optimal-penalty model in cross-validation are then used to construct the estimator.
+Chernozhukov et al. (2025) suggests that when the set of candidate penalty is restricted, the combination of cross-validation with cross-fitting can still support valid statistical inference.
+
+Therefore, this simulation includes two AIPW estimators that use LASSO for nuisance estimation: one using cross-fitting (AIPW CF) and one without (AICF LASSO).
+Comparing these two estimators helps to isolate the effect of cross-fitting.
+This study also includes an AIPW estimator with unregularized nuisance estimation using OLS and logistic regression, which provides a benchmark for evaluation.
+
+\section{Simulation Result}
+
+Table 1 summarizes the simulation result, showing that IPW LASSO and RA LASSO exhibit substantial bias relative to the true group-time ATT, while the finite-sample bias of AIPW LASSO and AIPW CF is generally small.
+This pattern is because LASSO regularization shrinks the coefficients in linear/logistic regressions toward zero, introducing bias into nuisance estimation and the IPW and RA estimators.
+For AIPW LASSO and AIPW CF, this bias is alleviated by the Neyman orthogonality of the underlying score function.
+
+Unexpectedly, AIPW LASSO does not exhibit greater bias than AIPW CF, though the former does not use cross-fitting.
+An explanation is that for LASSO regularization, cross-validation selects a penalty that sufficiently controls over-fitting through optimizing out-of-sample prediction.
+However, this result may be specific to LASSO and the sparsity structure this simulation adopts.
+Therefore, in applications that use other regularizations or with less strict sparsity assumption, estimators with cross-fitting should be preferred.
+
+\subsection{High Covariate Dimension}
+
+This simulation also shows that, relative to AIPW estimator with unregularized nuisance estimation, both AIPW LASSO and AIPW CF achieve efficiency gains.
+Although this gain is not pronounced when $P=100$, it becomes much obvious when the dimension of covariate space increase.
+When $P=200$, both AIPW LASSO and AIPW CF exhibit lower sample standard error over repetitions than AIPW OLS.
+The poorer performance of AIPW OLS estimator is due to overfitting.
+When the number of covariates is large relative to sample size, OLS and logistic regression may fit noise, deteriorate out-of-sample prediction performance, and increase the volatility of nuisance estimation and the causal estimator.
+
+When the covariate space dimension is further increased to $P=500$, the AIPW OLS estimator becomes highly unstable and exhibits significant finite-sample bias, while the bias and sample standard error of AIPW LASSO and AIPW CF estimators remain limited.
+As a result, the LASSO-regularized AIPW estimator can still allow credible statistical inference, while the unregularized estimator will perform poorly.
+Overall, the results suggest that the value of LASSO-regularized AIPW estimators is most evident in high-dimensional settings.
+
+\begin{table}[htbp]
+\centering
+\setlength{\tabcolsep}{4pt}
+\footnotesize
+\caption{Simulation Result} 
+
+\begin{tabular}{llllllll}
+\toprule
+ &  &  ATT(2, 2) & ATT(2, 3) & ATT(2, 4) & ATT(3, 3) & ATT(3, 4) & ATT(4, 4) \\
+P Size & Estimators & ATT = 1 & ATT = 2 & ATT = 3 & ATT = 1 & ATT = 2 & ATT = 1 \\
+
+\midrule
+P = 100 & IPW LASSO & 0.75 (0.15) & 1.25 (0.39) & 1.42 (0.79) & 0.70 (0.15) & 1.24 (0.31) & 0.72 (0.15) \\
+ & RA LASSO & 0.86 (0.12) & 1.79 (0.14) & 2.72 (0.20) & 0.88 (0.13) & 1.81 (0.18) & 0.91 (0.14) \\
+ & AIPW LASSO & 0.97 (0.12) & 1.92 (0.16) & 2.88 (0.26) & 0.96 (0.13) & 1.92 (0.18) & 0.95 (0.14) \\
+ & AIPW CF & 0.96 (0.12) & 1.92 (0.16) & 2.89 (0.27) & 0.95 (0.13) & 1.93 (0.19) & 0.95 (0.14) \\
+ & AIPW OLS & 1.01 (0.17) & 1.99 (0.24) & 3.00 (0.45) & 1.00 (0.17) & 2.01 (0.27) & 1.00 (0.19) \\
+ & IPW ORACLE & 1.00 (0.17) & 1.97 (0.55) & 2.71 (1.19) & 1.00 (0.20) & 1.98 (0.51) & 0.99 (0.20) \\
+
+\midrule
+P = 200 & IPW LASSO & 0.71 (0.14) & 1.12 (0.32) & 1.13 (0.88) & 0.66 (0.14) & 1.09 (0.27) & 0.70 (0.14) \\
+ & RA LASSO & 0.85 (0.11) & 1.78 (0.15) & 2.70 (0.20) & 0.87 (0.13) & 1.79 (0.17) & 0.90 (0.15) \\
+ & AIPW LASSO & 0.95 (0.12) & 1.92 (0.16) & 2.85 (0.24) & 0.94 (0.13) & 1.89 (0.18) & 0.95 (0.14) \\
+ & AIPW CF & 0.95 (0.12) & 1.92 (0.16) & 2.86 (0.27) & 0.94 (0.14) & 1.90 (0.18) & 0.95 (0.14) \\
+ & AIPW OLS & 1.01 (0.22) & 2.00 (0.37) & 3.00 (0.39) & 1.00 (0.28) & 2.00 (0.39) & 1.04 (0.33) \\
+ & IPW ORACLE & 1.00 (0.18) & 1.94 (0.49) & 2.67 (1.31) & 0.99 (0.19) & 1.94 (0.48) & 0.99 (0.18) \\
+
+\midrule
+P = 500 & IPW LASSO & 0.67 (0.14) & 0.98 (0.27) & 0.83 (0.63) & 0.62 (0.13) & 0.97 (0.24) & 0.67 (0.14) \\
+ & RA LASSO & 0.83 (0.12) & 1.76 (0.14) & 2.64 (0.20) & 0.85 (0.13) & 1.76 (0.19) & 0.82 (0.18) \\
+ & AIPW LASSO & 0.94 (0.12) & 1.89 (0.16) & 2.79 (0.21) & 0.92 (0.13) & 1.85 (0.18) & 0.90 (0.15) \\
+ & AIPW CF & 0.94 (0.12) & 1.90 (0.16) & 2.81 (0.24) & 0.92 (0.14) & 1.86 (0.18) & 0.90 (0.16) \\
+ & AIPW OLS & 0.99 (0.22) & 1.85 (5.46) & -0.39 (0.43) & 0.72 (8.00) & 0.51 (0.32) & 0.61 (0.22) \\
+ & IPW ORACLE & 0.99 (0.18) & 1.91 (0.50) & 2.66 (1.26) & 0.99 (0.19) & 1.95 (0.47) & 1.00 (0.20) \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{0.5em}
+\begin{minipage}{\textwidth}
+\footnotesize
+\textit{*} Numbers denote sample mean of estimates, numbers in parentheses denote sample standard deviations.
+\end{minipage}
+\end{table}
+
+\subsection{Weak Overlap}
+
+The simulation further indicates that the finite-sample bias of the AIPW LASSO and AIPW CF become more pronounced at later horizons within a treated cohort.
+This pattern is related to the instability of the propensity score weighting component of the AIPW estimator.
+Figure 3 plots the distribution of IPW LASSO, RA LASSO, AIPW CF, and IPW ORACLE estimates across repetitions for the cohort $g=2$, for $t = 2,3,4$, with $P=100$.
+The figure shows that the IPW LASSO estimator becomes more biased and dispersed as $t$ increases.
+This deterioration is not driven by estimation error in the generalized propensity score, as even the IPW ORACLE estimator, which uses the true generalized propensity score, displays more finite-sample bias and dispersion at later $t$.
+Therefore, the poor finite-sample performance of IPW LASSO estimator at later horizons is primarily driven by the weighting structure.
+
+Figure 4 illustrates the source of this instability by showing the distribution of the generalized propensity score for units in cohort $g = 2$ and units that are remain untreated at different $t$.
+The identification of ATT in DiD relies on an untreated group that can provide counterfactual information on the trend of untreated potential outcome.
+At $t=4$, however, the only untreated group is the cohort $g=5$.
+Under the simulation design, difference in pre-treatment covariates increases with distance between treatment timing across cohorts.
+Therefore, the distribution of covariates of cohort $g=2$ and $g=5$ are quite different, making the generalized propensity score clustered around 0 or 1.
+Propensity scores close to 1 are problematic for ATT estimation as they imply extremely-large weighting for some observations.
+These extreme weights amplify the noise in the outcome variable and distorts the finite-sample behavior of the IPW estimator.
+Therefore, even the IPW ORACLE estimator remains biased and volatile, and when estimation error is introduced, the IPW LASSO amplifies this instability further.
+In contrast, the RA estimator tends to perform better.
+Rather than relying on inverse probability weighting, the RA LASSO uses a linear outcome model to extrapolates the missing untreated outcomes.
+Given that the bias of the linear outcome model is restricted in this simulation setting, RA LASSO performs better than IPW estimators under weak overlap.
+
+Finally, for the AIPW LASSO and AIPW CF estimators, as they combine both the RA and IPW components, they are generally less sensitive to the weak overlap.
+However, their finite-sample bias still increases in horizons with weak overlap.
+
+\begin{figure}
+  \centering
+  \includegraphics[scale=0.3]{figure/simulation_1_g2.png}
+  \caption{The Distribution of Group-time ATT Estimates for Cohort with g = 2}
+\end{figure}
+
+\begin{figure}
+  \centering
+  \includegraphics[scale=0.5]{figure/propensity_score.png}
+  \caption{The Distribution of Generalized Propensity Score}
+\end{figure}
+
+
+\section{Discussion}
+
+This study uses simulation to evaluate the benefits of combing LASSO regularization with AIPW estimator in multi-period DiD setting.
+Relative to the estimators based on unregularized full-control nuisance estimation, LASSO-regularized estimators generally achieve lower sample standard error, especially when the covariate space is high-dimensional.
+Such a setting could be common in practice when researchers include many covariates or their transformations to strengthen the plausibility of conditional parallel trends.
+However, once LASSO-regularization is adopted, only the AIPW estimator would be valid for statistical inference, while the IPW and RA estimators are in general biased.
+
+The results also highlight two limitations of LASSO-regularized AIPW estimator.
+Firstly, it still exhibits small finite-sample bias, which would be the cost of regularization.
+In comparison, under low-dimensional setting, unregularized AIPW estimator can achieve approximately unbiased performance.
+Therefore, LASSO-regularized AIPW estimator should be used only if $P$ is large, when the efficiency gain can outweigh the cost of finite-sample bias.
+Secondly, the LASSO-regularized AIPW estimator exhibits more finite-sample bias when estimating ATT at longer horizons for early-treated cohorts.
+This is not a limitation of LASSO regularization, but rather a consequence of weak overlaps.
+In turn, LASSO-regularized AIPW estimator cannot relax the overlap assumption, but provide more stable estimates when overlap is weak and covariate space is high-dimensional.
+
+\newpage
+\section*{References}
+
+{
+\small
+
+[1] Abadie, A. (2005). Semiparametric Difference-in-Differences Estimators. The Review of Economic Studies, 72(1), 1–19. https://doi.org/10.1111/0034-6527.00321
+
+[2] Ahrens, A., Chernozhukov, V., Hansen, C., Kozbur, D., Schaffer, M., \& Wiemann, T. (2026). An Introduction to Double/Debiased Machine Learning (arXiv:2504.08324). arXiv. https://doi.org/10.48550/arXiv.2504.08324
+
+[3] Belloni, A., Chernozhukov, V., \& Hansen, C. (2014). Inference on Treatment Effects after Selection among High-Dimensional Controls†. The Review of Economic Studies, 81(2), 608–650. https://doi.org/10.1093/restud/rdt044
+
+[4] Belloni, A., Chernozhukov, V., \& Wei, Y. (2013). Honest confidence regions for a regression parameter in logistic regression with a large number of controls. CEMMAP Working Paper, No. CWP67/13. https://doi.org/10.1920/wp.cem.2013.6713
+
+[5] Callaway, B., \& Sant’Anna, P. H. C. (2021). Difference-in-Differences with multiple time periods. Journal of Econometrics, Themed Issue: Treatment Effect 1, 225(2), 200–230. https://doi.org/10.1016/j.jeconom.2020.12.001
+
+[6] Callaway, B., \& Sant’Anna, P. H. C. (2021). Difference-in-Differences with multiple time periods. Journal of Econometrics, Themed Issue: Treatment Effect 1, 225(2), 200–230. https://doi.org/10.1016/j.jeconom.2020.12.001
+
+[7] Callaway, B., Drukker, D., \& Liu, D. (2023). Double/Debiased Machine-learning estimator for Difference-in-Difference with Multiple Periods. https://doi.org/10.13140/RG.2.2.33815.65447
+
+[8] Chang, N.-C. (2020). Double/debiased machine learning for difference-in-differences models. The Econometrics Journal, 23(2), 177–191. https://doi.org/10.1093/ectj/utaa001
+
+[9] Chernozhukov, V., Chetverikov, D., Demirer, M., Duflo, E., Hansen, C., Newey, W., \& Robins, J. (2018). Double/debiased machine learning for treatment and structural parameters. The Econometrics Journal, 21(1), C1–C68. https://doi.org/10.1111/ectj.12097
+
+[10] Chernozhukov, V., Hansen, C., Kallus, N., Spindler, M., \& Syrgkanis, V. (2025). Applied Causal Inference Powered by ML and AI.
+
+[11] Heckman, J., Ichimura, H., Smith, J., \& Todd, P. (1998). Characterizing Selection Bias Using Experimental Data. Econometrica, 66(5), 1017–1098. https://doi.org/10.2307/2999630
+
+[12] Kennedy, E. H. (2016). Semiparametric theory and empirical processes in causal inference (arXiv:1510.04740). arXiv. https://doi.org/10.48550/arXiv.1510.04740
+
+[13] Meyer, B. D. (1995). Natural and Quasi-Experiments in Economics. Journal of Business \& Economic Statistics, 13(2), 151–161. https://doi.org/10.2307/1392369
+
+[14] Moodie, E. E. M., Saarela, O., \& Stephens, D. A. (2018). A doubly robust weighting estimator of the average treatment effect on the treated. Stat, 7(1), e205. https://doi.org/10.1002/sta4.205
+
+[15] Roth, J., Sant’Anna, P. H. C., Bilinski, A., \& Poe, J. (2023). What’s trending in difference-in-differences? A synthesis of the recent econometrics literature. Journal of Econometrics, 235(2), 2218–2244. https://doi.org/10.1016/j.jeconom.2023.03.008
+
+[16] Sant’Anna, P. H. C., \& Zhao, J. (2020). Doubly robust difference-in-differences estimators. Journal of Econometrics, 219(1), 101–122. https://doi.org/10.1016/j.jeconom.2020.06.003
+
+[17] Sun, L., \& Abraham, S. (2021). Estimating dynamic treatment effects in event studies with heterogeneous treatment effects. Journal of Econometrics, Themed Issue: Treatment Effect 1, 225(2), 175–199. https://doi.org/10.1016/j.jeconom.2020.09.006
+
+[18] Wüthrich, K., \& Zhu, Y. (2023). Omitted Variable Bias of Lasso-Based Inference Methods: A Finite Sample Analysis. Review of Economics and Statistics, 105(4), 982–997.
+
+}
+
+\newpage
+\section*{Code}
+
+\begin{verbatim}
+
+# import libraries
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from pathlib import Path
+from sklearn.model_selection import KFold
+from sklearn.linear_model import Lasso
+from sklearn.linear_model import LogisticRegression, LinearRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.ensemble import RandomForestClassifier
+
+#------------------------------------------------------------------------------
+# generate error term
+def generate_error(N, T, mean = 0, var = 1):
+    std = np.sqrt(var)
+    error = np.random.normal(loc = mean, scale = std, size = (N, T))
+    return error
+
+#------------------------------------------------------------------------------
+# generate independent covariates
+def generate_id_x(N, P, mean = 0, var = 1):
+    means = np.ones(P) * mean
+    std = np.sqrt(var)
+    stds = np.ones(P) * std
+    X = np.random.normal(loc = means, scale = stds, size = (N, P))
+    return X
+
+#------------------------------------------------------------------------------
+# generate multi-collinear covariates
+def generate_mc_x(N, P, K, strength = 0.8 ,mean = 0, var = 0.5):
+    means = np.ones(P) * mean
+    std = np.sqrt(var)
+    stds = np.ones(P) * std
+    X = np.random.normal(loc = means, scale = stds, size = (N, P))
+    for i in range(10):
+        error = np.random.normal(loc = mean, scale = std, size = N)
+        X[:, i] = (
+            strength * (3/4) * X[:, K + i] 
+            + strength * (1/4) * X[:, K + i + 1] 
+            + error
+            )
+    return X
+
+#------------------------------------------------------------------------------
+# generate covariate coefficient in outcome equation 
+def generate_beta(P, K, magnitude):
+    beta = np.zeros(P)
+    beta[:K] = magnitude / np.arange(1, K + 1) ** 2
+    return beta
+
+#------------------------------------------------------------------------------
+# generate covariate coefficient in multinomial logit model 
+# for treatment assignment 
+def generate_gamma(G, P, K, magnitude):
+    gamma_dict = {}
+    i = 0
+    for g in G:
+        gamma = np.zeros(P)
+        gamma[:K] = (magnitude*g*2/3) / np.arange(1, K + 1) ** 2
+        gamma_dict[g] = gamma
+        i += 1
+    return gamma_dict
+
+#------------------------------------------------------------------------------
+# assign treatment time
+def treatment_time(G, X, gamma_dict, output_p = False):
+    xg = np.column_stack([X @ gamma_dict[g] for g in G])
+    exp_xg = np.exp(xg)
+    probs = exp_xg / exp_xg.sum(axis = 1, keepdims = True)
+    assigned_g = np.array(
+        [np.random.choice(G, p = probs[i]) for i in range(X.shape[0])]
+        )
+    if output_p:
+        return_value = probs
+    else:
+        return_value = assigned_g
+    return return_value
+
+#------------------------------------------------------------------------------
+# generate simulated data
+def generate_stimul_data(
+        T, # num of periods
+        N, # num of units
+        P, # covariate space dimension
+        G, # list of treatment time
+        K_B, # relevant covariate num for outcome equation
+        K_G, # relevant covariate num for treatment assignment
+        M_b, # magnitude of coefficient for outcome equation
+        M_g, # magnitude of coefficient for treatment assignment
+        MC = False, # multicollinear X
+        S = 0.8, # degree of multicollinearity
+        CF = False # record untreated potential outcome for all units
+        ):
+    u_error = generate_error(N, T)
+    if MC:
+        X = generate_mc_x(N, P, K_B, S)
+    else:
+        X = generate_id_x(N, P)
+    beta = generate_beta(P, K_B, M_b)
+    gamma_dict = generate_gamma(G, P, K_G, M_g)
+    g = treatment_time(G, X, gamma_dict)
+    t = np.array(range(1, T + 1))
+    unit_effect = np.random.normal(loc = g, scale = 1.0)
+    xb = X @ beta
+    untreated_PO = (
+        t[None, :] 
+        + t[None, :] * xb[:, None] 
+        + unit_effect[:, None] 
+        + u_error
+        )
+    treated_PO = untreated_PO + (t[None, :] - g[:, None] + 1)
+    Y = np.where(t[None, :] >= g[:, None], treated_PO, untreated_PO)
+
+    dataframe = pd.DataFrame(
+        np.column_stack([
+            np.repeat(np.arange(N), T),
+            np.tile(np.arange(1, T + 1), N),
+            Y.ravel(),
+            np.repeat(g, T),
+            np.repeat(X, T, axis=0)
+        ]),
+        columns = (
+            ["id", "t", "Y", "G"] 
+            + [f"X{p + 1}" for p in range(P)]
+            )
+    )
+
+    if CF:
+        dataframe = pd.DataFrame(
+            np.column_stack([
+                np.repeat(np.arange(N), T),
+                np.tile(np.arange(1, T + 1), N),
+                Y.ravel(),
+                untreated_PO.ravel(),
+                np.repeat(g, T),
+                np.repeat(X, T, axis=0)
+            ]),
+            columns = (
+                ["id", "t", "Y", "Y_CF", "G"] 
+                + [f"X{p + 1}" for p in range(P)]
+                )
+        )
+    
+    dataframe["id"] = dataframe["id"].astype(int)
+    dataframe["t"] = dataframe["t"].astype(int)
+    dataframe["G"] = dataframe["G"].astype(int)
+
+    return dataframe
+
+#------------------------------------------------------------------------------
+# cross validate and cross fit logistic LASSO
+def cv_logit_lasso(X, Y, c_grid, F = 10):
+    dataloader = KFold(n_splits = F, shuffle = True)
+    c_MSPE_dict = {}
+    c_pred_dict = {}
+    c_coef_dict = {}
+    for c in c_grid:
+        preds = np.empty(X.shape[0])
+        error_square_sum = 0
+        coef_sizes = np.zeros(X.shape[1])
+        for train_index, valid_index in dataloader.split(X, Y):
+            X_train, X_valid = X[train_index], X[valid_index]
+            Y_train, Y_valid = Y[train_index], Y[valid_index]
+            model = make_pipeline(
+                StandardScaler(),
+                LogisticRegression(
+                    l1_ratio = 1, 
+                    solver = "liblinear", 
+                    C = c)
+                )
+            model.fit(X_train, Y_train)
+            scaler = model.named_steps["standardscaler"]
+            logit = model.named_steps["logisticregression"]
+            logit_coef = logit.coef_[0] / scaler.scale_
+            coef_sizes += logit_coef
+            pred = model.predict_proba(X_valid)[:, 1]
+            error = Y_valid - pred
+            preds[valid_index] = pred
+            error_square_sum += np.sum(error**2)
+        c_MSPE_dict[c] = error_square_sum/X.shape[0]
+        c_pred_dict[c] = preds
+        c_coef_dict[c] = coef_sizes / F
+    best_c_MSPE = None
+    best_c = None
+    for key, value in c_MSPE_dict.items():
+        if best_c_MSPE is None or value < best_c_MSPE:
+            best_c_MSPE = value
+            best_c = key
+    best_preds = c_pred_dict[best_c]
+    best_coefs = c_coef_dict[best_c]
+    return best_preds, best_c, best_coefs
+
+#------------------------------------------------------------------------------
+# cross validate and cross fit multinomial logistic LASSO
+def cv_multi_logit_lasso(X, Y, c_grid, F = 10):
+    dataloader = KFold(n_splits = F, shuffle = True)
+    c_MSPE_dict = {}
+    c_pred_dict = {}
+    classes = np.unique(Y)
+    n_classes = len(classes)
+    for c in c_grid:
+        preds = np.full((X.shape[0], n_classes), np.nan)
+        error_square_sum = 0
+        for train_index, valid_index in dataloader.split(X, Y):
+            X_train, X_valid = X[train_index], X[valid_index]
+            Y_train, Y_valid = Y[train_index], Y[valid_index]
+            model = make_pipeline(
+                StandardScaler(),
+                LogisticRegression(
+                    l1_ratio = 1, 
+                    solver = "saga", 
+                    C = c
+                    )
+                )
+            model.fit(X_train, Y_train)
+            pred = model.predict_proba(X_valid)
+            preds[valid_index, :] = pred
+            y_dummy = np.zeros((len(Y_valid), n_classes))
+            for i, class_i in enumerate(classes):
+                y_dummy[:, i] = (Y_valid == class_i).astype(float)
+            error = y_dummy - pred
+            error_square_sum += np.sum(error**2)
+
+        c_MSPE_dict[c] = error_square_sum/X.shape[0]
+        c_pred_dict[c] = preds
+
+    best_c_MSPE = None
+    best_c = None
+    for key, value in c_MSPE_dict.items():
+        if best_c_MSPE is None or value < best_c_MSPE:
+            best_c_MSPE = value
+            best_c = key
+    best_preds = c_pred_dict[best_c]
+    best_coefs = 0
+    return best_preds, best_c, best_coefs
+
+#------------------------------------------------------------------------------
+# cross validate and cross fit random forest
+def cv_random_forst_p(X, Y, c_grid, F = 5):
+    dataloader = KFold(n_splits = F, shuffle = True)
+    c_MSPE_dict = {}
+    c_pred_dict = {}
+    for c in c_grid:
+        preds = np.empty(X.shape[0])
+        error_square_sum = 0
+        for train_index, valid_index in dataloader.split(X, Y):
+            X_train, X_valid = X[train_index], X[valid_index]
+            Y_train, Y_valid = Y[train_index], Y[valid_index]
+            model = RandomForestClassifier(
+                n_estimators = 100,
+                max_features = "sqrt",
+                min_samples_leaf = c
+                )
+            model.fit(X_train, Y_train)
+            pred = model.predict_proba(X_valid)[:, 1]
+            error = Y_valid - pred
+            preds[valid_index] = pred
+            error_square_sum += np.sum(error**2)
+        c_MSPE_dict[c] = error_square_sum/X.shape[0]
+        c_pred_dict[c] = preds
+    best_c_MSPE = None
+    best_c = None
+    for key, value in c_MSPE_dict.items():
+        if best_c_MSPE is None or value < best_c_MSPE:
+            best_c_MSPE = value
+            best_c = key
+    best_preds = c_pred_dict[best_c]
+    best_coefs = 0
+    return best_preds, best_c, best_coefs
+
+#------------------------------------------------------------------------------
+# cross validate and cross fit linear regression with LASSO penalty
+def cv_lasso(X, Y, a_grid, F = 5):
+    dataloader = KFold(n_splits = F, shuffle = True)
+    a_MSPE_dict = {}
+    a_pred_dict = {}
+    a_coef_dict = {}
+    for a in a_grid:
+        preds = np.empty(X.shape[0])
+        coef_sizes = np.zeros(X.shape[1])
+        error_square_sum = 0
+
+        not_treated_index = Y[Y.notna()].index
+        not_treated_X = X.loc[not_treated_index]
+        not_treated_Y = Y.loc[not_treated_index]
+
+        for train_index, valid_index in dataloader.split(X, Y):
+
+            exist_valid_index = [
+                i for i in valid_index if i in not_treated_X.index
+                ]
+            exist_train_index = [
+                i for i in train_index if i in not_treated_X.index
+                ]
+            
+            X_train = np.asarray(
+                not_treated_X.loc[exist_train_index],  dtype = float
+                )
+            X_valid = np.asarray(
+                not_treated_X.loc[exist_valid_index],  dtype = float
+                )
+            Y_train = np.asarray(
+                not_treated_Y.loc[exist_train_index],  dtype = float
+                )
+            Y_valid = np.asarray(
+                not_treated_Y.loc[exist_valid_index],  dtype = float
+                )
+            
+            model = make_pipeline(
+                StandardScaler(),
+                Lasso(alpha = a)
+                )
+            model.fit(X_train, Y_train)
+            scaler = model.named_steps["standardscaler"]
+            lasso = model.named_steps["lasso"]
+            lasso_coef = lasso.coef_ / scaler.scale_
+            coef_sizes += lasso_coef
+            pred = model.predict(X_valid)
+            error = Y_valid - pred
+            preds[valid_index] = model.predict(
+                np.asarray(X.loc[valid_index], dtype = float)
+                )
+            error_square_sum += np.sum(error**2)
+        a_MSPE_dict[a] = error_square_sum/not_treated_X.shape[0]
+        a_pred_dict[a] = preds
+        a_coef_dict[a] = coef_sizes / F
+        
+    best_a_MSPE = None
+    best_a = None
+    for key, value in a_MSPE_dict.items():
+        if best_a_MSPE is None or value < best_a_MSPE:
+            best_a_MSPE = value
+            best_a = key
+    best_preds = a_pred_dict[best_a]
+    best_coefs = a_coef_dict[best_a]
+    return best_preds, best_a, best_coefs
+
+#------------------------------------------------------------------------------
+# estimate GATT using different estimators
+def estimate_GATT(
+        dataframe, # simulated data
+        g, # g of group-time ATT
+        t, # t of group-time ATT
+        P, # covariate space dimension
+        K, # number of relevant covariates for treatment assignment
+        M, 
+        # magnitude of covariate coefficient in treatment 
+        # assignment
+        F = 5, # number of folds for CV and cross-fitting
+        type = "logit", 
+        # use logistic regression with LASSO for generalized 
+        # propensity score, can also use multinomial 
+        # or random forest
+        grid_c = [0.01, 0.05, 0.1, 0.5, 1], 
+        # grid for LASSO penalty
+        grid_a = [0.01, 0.05, 0.1, 0.5, 1], 
+        # grid for logistic LASSO penalty
+        grid_s = [10, 20, 50] 
+        # grid for random forest min_samples_leaf
+        ):
+
+    ## double ML estimator
+
+    # estimate propensity score using cross fitting logistic LASSO, 
+    # multinomial logistic LASSO, or random forest
+    # with hyperparameter selected through cross validation
+    not_yet_treated = dataframe[dataframe["G"] > t] # filter on G>t
+    treated = dataframe[dataframe["G"] == g] # filter on G = g
+    not_yet_treated["D"] = 0
+    treated["D"] = 1
+    temp_frame = pd.concat(
+        [treated, not_yet_treated], 
+        ignore_index = True
+        )
+    temp_frame = temp_frame[temp_frame["t"] == t]
+    covariate_list = [f"X{p + 1}" for p in range(P)]
+    X = temp_frame[covariate_list]
+    Y = temp_frame["D"]
+    X = np.asarray(X, dtype = float)
+    Y = np.asarray(Y, dtype = float)
+
+    # estimate propensity score using cross fitting logistic LASSO
+    if type == "logit":
+        p, best_c, best_logit_coefs = cv_logit_lasso(X, Y, grid_c, F)
+    # estimate propensity score using cross fitting random forest
+    elif type == "rf":
+        p, best_c, best_logit_coefs = cv_random_forst_p(
+            X, 
+            Y, 
+            grid_s, 
+            F
+            )
+    # estimate propensity score using cross fitting multinomial 
+    # logistic LASSO
+    else:
+        temp_frame2 = dataframe[dataframe["t"] == 1].copy()
+        Y = temp_frame2["G"]
+        covariate_list = [f"X{p + 1}" for p in range(P)]
+        X = temp_frame2[covariate_list]
+        X = np.asarray(X, dtype = float)
+        Y = np.asarray(Y, dtype = float)
+        p, best_c, best_logit_coefs = cv_multi_logit_lasso(
+            X, 
+            Y, 
+            grid_c, 
+            F
+            )
+        groups = np.asarray(dataframe["G"].unique(), dtype = int)
+        groups = np.sort(groups)
+        for i, group in enumerate(groups):
+            temp_frame2[str(group)] = p[:, i]
+        result = temp_frame.merge(temp_frame2, on="id", how="left")
+        p_g = result[str(g)]
+        p_ny = result[[str(h) for h in groups if h > t]].sum(axis=1)
+        p = p_g / (p_g + p_ny)
+    
+    # estimate outcome equation using cross fitting LASSO with 
+    # penalty selected through cross validation
+    not_yet_treated = dataframe[dataframe["G"] > t]
+    treated = dataframe[dataframe["G"] == g]
+    not_yet_treated["D"] = 0
+    treated["D"] = 1
+    temp_frame = pd.concat(
+        [treated, not_yet_treated], 
+        ignore_index = True
+        )
+    current_y = temp_frame[temp_frame["t"] == t]["Y"].reset_index(
+        drop = True
+        )
+    base_y = temp_frame[temp_frame["t"] == g - 1]["Y"].reset_index(
+        drop = True
+        )
+    temp_frame = temp_frame[temp_frame["t"] == t].reset_index(
+        drop = True
+        )
+    temp_frame["delta_Y"] = current_y - base_y
+    covariate_list = [f"X{p + 1}" for p in range(P)]
+    X = temp_frame[covariate_list]
+    Y = temp_frame["delta_Y"].copy()
+    Y.loc[temp_frame["D"] == 1] = np.nan
+    m, best_a, best_LASSO_coefs = cv_lasso(X, Y, grid_a, F)
+
+    # derive AIPW LASSO with cross-fitting estimator
+    mean_p = (p*(1 - temp_frame["D"])/(1-p)).mean()
+    mean_d = temp_frame["D"].mean()
+    GATT_DDML = (
+        (
+            (temp_frame["D"]/mean_d) 
+            - ((p*(1 - temp_frame["D"])/(1-p))/mean_p)
+            )*(
+                temp_frame["delta_Y"] - m
+                )
+        ).mean()
+    
+    # estimate a logitstic regression without penalty
+    X = temp_frame[covariate_list]
+    Y = temp_frame["D"]
+    model = LogisticRegression()
+    model.fit(
+        np.asarray(X, dtype = float), 
+        np.asarray(Y, dtype = float)
+        )
+    ncf_np_p = model.predict_proba(
+        np.asarray(X, dtype = float)
+        )[:, 1]
+
+    # estimate propensity score without cross-fitting
+    # using logistic regression with LASSO
+    if type == "logit":
+        model = make_pipeline(
+                StandardScaler(),
+                LogisticRegression(
+                    l1_ratio = 1, 
+                    solver = "liblinear", 
+                    C = best_c
+                    )
+                )
+        model.fit(
+            np.asarray(X, dtype = float), 
+            np.asarray(Y, dtype = float)
+            )
+        scaler = model.named_steps["standardscaler"]
+        logit = model.named_steps["logisticregression"]
+        logit_coefs = logit.coef_[0] / scaler.scale_
+        ncf_p = model.predict_proba(
+            np.asarray(X, dtype = float)
+            )[:, 1]
+    # using random forest
+    elif type =="rf":
+        model = RandomForestClassifier(
+                n_estimators = 100,
+                max_features = "sqrt",
+                min_samples_leaf = best_c
+                )
+        model.fit(
+            np.asarray(X, dtype = float), 
+            np.asarray(Y, dtype = float)
+            )
+        X = temp_frame[covariate_list]
+        logit_coefs = 0
+        ncf_p = model.predict_proba(
+            np.asarray(X, dtype = float)
+            )[:, 1]
+
+    # using multinomial logistic regression with LASSO
+    else:
+        temp_frame2 = dataframe[dataframe["t"] == 1].copy()
+        Y = temp_frame2["G"]
+        covariate_list = [f"X{p + 1}" for p in range(P)]
+        X = temp_frame2[covariate_list]
+        X = np.asarray(X, dtype = float)
+        Y = np.asarray(Y, dtype = float)
+        model = make_pipeline(
+                StandardScaler(),
+                LogisticRegression(
+                    l1_ratio = 1, 
+                    solver = "saga", 
+                    C = best_c
+                    )
+                )
+        model.fit(X, Y)
+        ncf_p = model.predict_proba(X)
+        groups = np.asarray(dataframe["G"].unique(), dtype = int)
+        groups = np.sort(groups)
+        for i, group in enumerate(groups):
+            temp_frame2[str(group)] = ncf_p[:, i]
+        result = temp_frame.merge(temp_frame2, on="id", how="left")
+        p_g = result[str(g)]
+        p_ny = result[[str(h) for h in groups if h > t]].sum(axis=1)
+        ncf_p = p_g / (p_g + p_ny)
+        logit_coefs = 0
+
+    # for oracle IPW estimator
+    temp_frame3 = dataframe[dataframe["t"] == 1].copy()
+    
+    covariate_list = [f"X{p + 1}" for p in range(P)]
+    X = temp_frame3[covariate_list]
+    X = np.asarray(X, dtype = float)
+
+    groups = np.asarray(dataframe["G"].unique(), dtype = int)
+    groups = np.sort(groups)
+    gamma_dict = generate_gamma(groups, P, K, M)
+
+    true_p = treatment_time(groups, X, gamma_dict, output_p = True)  
+    for i, group in enumerate(groups):
+        temp_frame3[str(group)] = true_p[:, i]
+    result = temp_frame.merge(temp_frame3, on="id", how="left")
+    p_g = result[str(g)]
+    p_ny = result[[str(h) for h in groups if h > t]].sum(axis=1)
+    true_gp = p_g / (p_g + p_ny)
+
+    # estimate outcome equation using LASSO without cross-fitting
+    not_treat_index = temp_frame[temp_frame["D"] == 0].index
+    X = temp_frame[covariate_list].loc[not_treat_index]
+    Y = temp_frame["delta_Y"].loc[not_treat_index]
+    model = make_pipeline(
+                StandardScaler(),
+                Lasso(alpha = best_a)
+                )
+    model.fit(
+        np.asarray(X, dtype = float), 
+        np.asarray(Y, dtype = float)
+        )
+    scaler = model.named_steps["standardscaler"]
+    lasso = model.named_steps["lasso"]
+    LASSO_coefs = lasso.coef_ / scaler.scale_
+    X = temp_frame[covariate_list]
+    ncf_m = model.predict(np.asarray(X, dtype = float))
+
+    # OLS without penalty
+    X = temp_frame[covariate_list].loc[not_treat_index]
+    Y = temp_frame["delta_Y"].loc[not_treat_index]
+    model = LinearRegression()
+    model.fit(
+        np.asarray(X, dtype = float), 
+        np.asarray(Y, dtype = float)
+        )
+    X = temp_frame[covariate_list]
+    ncf_np_m = model.predict(np.asarray(X, dtype = float))
+
+    # derive AIPW LASSO without cross-fitting estimator
+    mean_p = (ncf_p*(1 - temp_frame["D"])/(1-ncf_p)).mean()
+    mean_d = temp_frame["D"].mean()
+    GATT_DR = (
+        (
+            (temp_frame["D"]/mean_d) 
+            - ((ncf_p*(1 - temp_frame["D"])/(1-ncf_p))/mean_p)
+            )*(
+                temp_frame["delta_Y"] - ncf_m
+                )
+        ).mean()
+
+    # derive IPW LASSO estimator
+    GATT_IPW = (
+        (
+            (temp_frame["D"]/mean_d) 
+            - ((ncf_p*(1 - temp_frame["D"])/(1-ncf_p))/mean_p)
+            )*temp_frame["delta_Y"]
+        ).mean()
+
+    # derive IPW RA estimator
+    GATT_OR= (
+        (temp_frame["D"]/mean_d)*(temp_frame["delta_Y"] - ncf_m)
+        ).mean()
+
+    # derive AIPW full-control estimator
+    mean_p = (ncf_np_p*(1 - temp_frame["D"])/(1-ncf_np_p)).mean()
+    mean_d = temp_frame["D"].mean()
+    GATT_DR_NP = (
+        (
+            (temp_frame["D"]/mean_d) 
+            - ((ncf_np_p*(1 - temp_frame["D"])/(1-ncf_np_p))/mean_p)
+            )*(
+                temp_frame["delta_Y"] - ncf_np_m
+                )
+        ).mean()
+
+    # derive oracle IPW estimator
+    mean_p = (true_gp*(1 - temp_frame["D"])/(1-true_gp)).mean()
+    mean_d = temp_frame["D"].mean()
+    GATT_ORACLE = (
+        (
+            (temp_frame["D"]/mean_d) 
+            - ((true_gp*(1 - temp_frame["D"])/(1-true_gp))/mean_p)
+            )*temp_frame["delta_Y"]
+            ).mean()
+
+    return (
+        GATT_DDML, 
+        GATT_DR, 
+        GATT_IPW, 
+        GATT_OR, 
+        GATT_DR_NP, 
+        GATT_ORACLE, 
+        best_a, 
+        best_c, 
+        best_logit_coefs, 
+        best_LASSO_coefs, 
+        logit_coefs, 
+        LASSO_coefs
+        )
+
+#------------------------------------------------------------------------------
+# generate simulation
+def generate_simulation(
+        T, 
+        N, 
+        P, 
+        G, 
+        K_B, 
+        K_G, 
+        M_b, 
+        M_g, 
+        repeatation, 
+        type = "logit", 
+        MC = False, 
+        S = 0.8
+        ):
+    last_g = max(G)
+    first_g =  min(G)
+    total_simulation_result = {}
+    for g in G:
+        if g != last_g:
+            for t in range(first_g, T + 1):
+                if t != last_g and t >= g:
+                    simulation_result = {
+                        "IPW LASSO":[], 
+                        "RA LASSO":[], 
+                        "AIPW LASSO":[], 
+                        "AIPW CF":[], 
+                        "AIPW OLS":[], 
+                        "IPW ORACLE":[], 
+                        "best_a":[], 
+                        "best_c":[], 
+                        "cv_logit_avg":np.zeros(P), 
+                        "cv_LASSO_avg":np.zeros(P), 
+                        "LASSO_avg":np.zeros(P), 
+                        "logit_avg":np.zeros(P)
+                        }
+                    i = 0
+                    for i in range(repeatation):
+                        dataframe = generate_stimul_data(
+                            T, 
+                            N, 
+                            P, 
+                            G, 
+                            K_B, 
+                            K_G, 
+                            M_b, 
+                            M_g, 
+                            MC, 
+                            S
+                            )
+                        (
+                            GATT_DDML, 
+                            GATT_DR, 
+                            GATT_IPW, 
+                            GATT_OR, 
+                            GATT_DR_NP, 
+                            GATT_ORACLE, 
+                            best_a, 
+                            best_c, 
+                            best_logit_coefs, 
+                            best_LASSO_coefs, 
+                            logit_coefs, 
+                            LASSO_coefs
+                            ) = estimate_GATT(
+                                dataframe, 
+                                g, 
+                                t, 
+                                P, 
+                                K_G, 
+                                M_g, 
+                                5, 
+                                type
+                                )
+                        simulation_result["IPW LASSO"].append(GATT_IPW)
+                        simulation_result["RA LASSO"].append(GATT_OR)
+                        simulation_result["AIPW LASSO"].append(GATT_DR)
+                        simulation_result["AIPW CF"].append(GATT_DDML)
+                        simulation_result["AIPW OLS"].append(GATT_DR_NP)
+                        simulation_result["IPW ORACLE"].append(GATT_ORACLE)
+                        simulation_result["best_a"].append(best_a)
+                        simulation_result["best_c"].append(best_c)
+                        simulation_result["cv_logit_avg"] += (
+                            best_logit_coefs/repeatation
+                            )
+                        simulation_result["cv_LASSO_avg"] += (
+                            best_LASSO_coefs/repeatation
+                            )
+                        simulation_result["LASSO_avg"] += (
+                            LASSO_coefs/repeatation
+                            )
+                        simulation_result["logit_avg"] += (
+                            logit_coefs/repeatation
+                            )
+                        simulation_result["true_beta"] = (
+                            generate_beta(P, K_B, M_b) * (t - g + 1)
+                            )
+                        simulation_result["true_gamma"] = (
+                            generate_gamma(G, P, K_G, M_g)[g]
+                            )
+                        simulation_index = g*10 + t
+                        i += 1
+                        if (i+1)%100 == 0:
+                            print(
+                                f"Complete {i + 1} out of {repeatation} " 
+                                + f"repeatations for g = {g}, t = {t}"
+                                )
+                    simulation_result["cv_logit_avg"] = (
+                        np.abs(simulation_result["cv_logit_avg"])
+                        )
+                    simulation_result["cv_LASSO_avg"] = (
+                        np.abs(simulation_result["cv_LASSO_avg"])
+                        )
+                    simulation_result["LASSO_avg"] = (
+                        np.abs(simulation_result["LASSO_avg"])
+                        )
+                    simulation_result["logit_avg"] = (
+                        np.abs(simulation_result["logit_avg"])
+                        )
+                    total_simulation_result[simulation_index] = (
+                        simulation_result
+                        )
+                
+    return total_simulation_result
+
+#------------------------------------------------------------------------------
+# plot histogram of simulation result
+def hist_plot(
+        ax, 
+        series1, 
+        series2, 
+        series1_name, 
+        series2_name, 
+        xmin, 
+        xmax, 
+        g, 
+        t
+        ):
+    bin_width = 0.05
+    x_min = min(series1.min(), series2.min())
+    x_max = max(series1.max(), series2.max())
+    bins = np.arange(x_min, x_max + bin_width, bin_width)
+    ax.hist(series1, bins = bins, alpha = 0.5, label = series1_name)
+    ax.hist(series2, bins = bins, alpha = 0.5, label = series2_name)
+    ax.axvline(
+        x = series1.mean(), 
+        color = "red", 
+        linestyle = "--", 
+        linewidth = 1, 
+        label = f"{series1_name} mean"
+        )
+    ax.axvline(
+        x = series2.mean(), 
+        color = "blue", 
+        linestyle = ":", 
+        linewidth = 1, 
+        label = f"{series2_name} mean"
+        )
+    ax.set_xlim(xmin, xmax)
+    ax.set_title(
+        f"ATT({g}, {t}) = {t - g + 1}: {series1_name} vs {series2_name}", 
+        fontsize = 20
+        )
+    ax.legend(fontsize = 15)
+
+#------------------------------------------------------------------------------
+# count percentage of each cohort in population
+def count_g_pct(T, N, P, G, K_B, K_G, M_b, M_g, repetation):
+    g_pct = {}
+    for g in G:
+        g_pct[g] = 0
+    for _ in range(repetation):
+        dataframe = generate_stimul_data(T, N, P, G, K_B, K_G, M_b, M_g)
+        for g in G:
+            temp_frame = dataframe[dataframe["t"] == 1]
+            g_pct[g] += (
+                temp_frame[temp_frame["G"] == g]["G"].count() 
+                / (repetation * N)
+                )
+    for key, value in g_pct.items():
+        print(f"g:{key}, pct:{value * 100}")
+
+#------------------------------------------------------------------------------
+# plot simulation result (distribution of estimates)
+def plot_simulation(
+        total_simulation_result, 
+        simulation_name, 
+        series_list = ["AIPW CF", "IPW LASSO", "RA LASSO"]
+        ):
+    fig, axes = plt.subplots(6, 3, figsize = (20, 30))
+    axes = axes.flatten()
+    plot_idx = 0
+    for key in total_simulation_result.keys():
+        g = key // 10
+        t = key - (g*10)
+        simulation_result = total_simulation_result[g * 10 + t]
+        for series_name in simulation_result.keys():
+            if series_name in series_list:
+                series1 = pd.Series(simulation_result["IPW ORACLE"])
+                series2 = pd.Series(simulation_result[series_name])
+                true_tau = t - g + 1
+                x_min = true_tau - 2
+                x_max = true_tau + 2
+                hist_plot(
+                    axes[plot_idx], 
+                    series1, 
+                    series2, 
+                    "IPW ORACLE", 
+                    series_name, 
+                    x_min, 
+                    x_max, 
+                    g, 
+                    t
+                    ) 
+                plot_idx += 1
+    plt.tight_layout()
+    plt.show()
+    project_root = Path.cwd()
+    figure_dir = project_root / "figure"
+    figure_dir.mkdir(parents=True, exist_ok=True)
+    fig.savefig(figure_dir / f"{simulation_name}.png", dpi=500)
+
+#------------------------------------------------------------------------------
+# plot coefficient sizes in the simulation
+def plot_simulation_coef(total_simulation_result, simulation_name):
+    fig, axes = plt.subplots(6, 2, figsize = (20, 25))
+    axes = axes.flatten()
+    plot_idx = 0
+    series_list = ["true_beta", "true_gamma"]
+
+    for key in total_simulation_result.keys():
+        g = key // 10
+        t = key - (g*10)
+        simulation_result = total_simulation_result[g * 10 + t]
+
+        for series_name in series_list:
+            ax = axes[plot_idx]
+            if series_name == "true_beta":
+                true_beta = simulation_result["true_beta"]
+                cv_LASSO_avg = simulation_result["cv_LASSO_avg"]
+                LASSO_avg = simulation_result["LASSO_avg"]
+                x = np.arange(len(true_beta))
+                ax.plot(
+                    x, 
+                    cv_LASSO_avg, 
+                    label = "CF LASSO average", 
+                    marker = "o", 
+                    markerfacecolor = "none", 
+                    linestyle = "--"
+                    )
+                ax.plot(
+                    x, 
+                    LASSO_avg, 
+                    label = "LASSO average", 
+                    marker = "o", 
+                    markerfacecolor = "none", 
+                    linestyle = "--"
+                    )
+                ax.plot(
+                    x, 
+                    true_beta, 
+                    label = "True beta", 
+                    marker = "o", 
+                    markerfacecolor = "none", 
+                    linestyle = "--"
+                    )
+                ax.set_title(f"LASSO coefficients for g = {g} t = {t}")
+
+            else:
+                true_gamma = simulation_result["true_gamma"]
+                cv_logit_avg = simulation_result["cv_logit_avg"]
+                logit_avg = simulation_result["logit_avg"]
+                x = np.arange(len(true_gamma))
+                ax.plot(
+                    x, 
+                    cv_logit_avg, 
+                    label = "CF logit average", 
+                    marker = "o", 
+                    markerfacecolor = "none", 
+                    linestyle = "--")
+                ax.plot(
+                    x, 
+                    logit_avg, 
+                    label = "logit average", 
+                    marker = "o", 
+                    markerfacecolor = "none", 
+                    linestyle = "--"
+                    )
+                ax.plot(
+                    x, 
+                    true_gamma, 
+                    label = "True gamma", 
+                    marker = "o", 
+                    markerfacecolor = "none", 
+                    linestyle = "--"
+                    )
+                ax.set_title(f"Logit coefficients for g = {g} t = {t}")
+            
+            ax.set_xlim(0, 20)
+            ax.legend()
+            plot_idx += 1
+
+    plt.tight_layout()
+    plt.show()
+    project_root = Path.cwd()
+    figure_dir = project_root / "figure"
+    figure_dir.mkdir(parents=True, exist_ok=True)
+    fig.savefig(figure_dir / f"{simulation_name}_coefficient.png", dpi=500)
+
+#------------------------------------------------------------------------------
+# print simulation result as a latex table
+def simulation_result_table(total_simulation_result):
+    dataframe = {}
+    for key, simulation_result in total_simulation_result.items():
+        g = key // 10
+        t = key - g*10
+        g_value = f"GATT({g}, {t})"
+        dataframe[g_value] = {}
+        for estimator, value in simulation_result.items():
+            if estimator in [
+                "RA LASSO", 
+                "IPW LASSO", 
+                "AIPW LASSO", 
+                "AIPW CF", 
+                "AIPW OLS", 
+                "IPW ORACLE"
+                ]:
+                mean = pd.Series(value).mean()
+                std = pd.Series(value).std()
+                print_value = f"{mean:.2f} ({std:.2f})"
+                dataframe[g_value][estimator] = print_value
+        dataframe[g_value]["True"] = t - g + 1
+    df = pd.DataFrame(dataframe)
+    latex_str = df.to_latex()
+    print(latex_str)
+
+#------------------------------------------------------------------------------
+# plot the potential outcome trends by treatment cohorts
+def plot_potential_outcome(
+        T, 
+        N, 
+        P, 
+        G, 
+        K_B, 
+        K_G, 
+        M_b, 
+        M_g, 
+        MC = False, 
+        S = 0.8
+        ):
+    CF = True
+    dataframe = generate_stimul_data(
+        T, 
+        N, 
+        P, 
+        G, 
+        K_B, 
+        K_G, 
+        M_b, 
+        M_g, 
+        MC, 
+        S, 
+        CF
+        )
+    mean_y_by_g = dataframe.groupby(["G", "t"])["Y"].mean().unstack()
+    mean_ycf_by_g = dataframe.groupby(["G", "t"])["Y_CF"].mean().unstack()
+    x = mean_y_by_g.columns
+    colors = ["blue", "orange", "green", "red"]
+
+    plt.figure(figsize=(10, 6))
+    for i, g in enumerate(mean_y_by_g.index):
+        plt.plot(
+            x,
+            mean_y_by_g.loc[g].values,
+            color = colors[i],
+            markerfacecolor="none",
+            linewidth = 1,
+            markersize = 5,
+            label=f"Y for G = {g}"
+        )
+
+    for i, g in enumerate(mean_ycf_by_g.index):
+        plt.plot(
+            x,
+            mean_ycf_by_g.loc[g].values,
+            color = colors[i],
+            linestyle="--",
+            marker="o",
+            markerfacecolor="none",
+            linewidth = 1,
+            markersize = 5,
+            label=f"Y(0)"
+        )
+
+    plt.xticks(x, x)
+    plt.xlabel("Time")
+    plt.ylabel("Mean of Outcome")
+    plt.legend()
+    plt.grid(True, linestyle=":")
+    plt.tight_layout()
+
+    project_root = Path.cwd()
+    figure_dir = project_root / "figure"
+    figure_dir.mkdir(parents=True, exist_ok=True)
+    plt.savefig(figure_dir / f"trends.png", dpi=500)
+    plt.show()
+
+#------------------------------------------------------------------------------
+# plot mean of covariates by treatment cohorts
+def plot_covariates_by_g(T, N, P, G, K_B, K_G, M_b, M_g):
+    dataframe = generate_stimul_data(T, N, P, G, K_B, K_G, M_b, M_g)
+    plot_df = dataframe[dataframe["t"] == 1].copy()
+    x_cols = [f"X{i}" for i in range(1, 21)]
+    grouped = plot_df.groupby("G")[x_cols]
+    mean_by_g = grouped.mean()
+
+    x = np.arange(1, 21)
+    colors = ["blue", "orange", "green", "red"]
+    plt.figure(figsize=(10, 6))
+    for i, g in enumerate(mean_by_g.index):
+        plt.plot(
+            x,
+            mean_by_g.loc[g].values,
+            color = colors[i],
+            linestyle = "--",
+            marker = "o",
+            markerfacecolor = "none",
+            linewidth = 1,
+            markersize = 5,
+            label = f"G = {g}"
+        )
+
+    plt.xticks(x, x)
+    plt.xlabel("Covariate")
+    plt.ylabel("Mean")
+    plt.legend()
+    plt.grid(True, linestyle=":")
+    plt.tight_layout()
+
+    project_root = Path.cwd()
+    figure_dir = project_root / "figure"
+    figure_dir.mkdir(parents=True, exist_ok=True)
+    plt.savefig(figure_dir / f"covariates.png", dpi=500)
+    plt.show()
+
+#------------------------------------------------------------------------------
+# compute generalized propensity score for each observation at each t
+def generate_propensity_score(T, N, P, G, K_B, K_G, M_b, M_g):
+    dataframe = generate_stimul_data(T, N, P, G, K_B, K_G, M_b, M_g)
+    p_score = {}
+    for g in G:
+        for t in range(1, T + 1):
+            if t >= g and t != max(G):
+                temp_frame3 = dataframe[dataframe["t"] == 1].copy()
+                not_yet_treated = dataframe[dataframe["G"] > t]
+                treated = dataframe[dataframe["G"] == g]
+                temp_frame = pd.concat(
+                    [treated, not_yet_treated], 
+                    ignore_index = True
+                    )
+                temp_frame = temp_frame[temp_frame["t"] == t]
+                covariate_list = [f"X{p + 1}" for p in range(P)]
+                X = temp_frame3[covariate_list]
+                X = np.asarray(X, dtype = float)
+
+                groups = np.asarray(dataframe["G"].unique(), dtype = int)
+                groups = np.sort(groups)
+                gamma_dict = generate_gamma(groups, P, K_G, M_g)
+
+                true_p = treatment_time(
+                    groups, 
+                    X, 
+                    gamma_dict, 
+                    output_p = True
+                    )  
+                for i, group in enumerate(groups):
+                    temp_frame3[str(group)] = true_p[:, i]
+                result = temp_frame.merge(temp_frame3, on="id", how="left")
+                p_g = result[str(g)]
+                p_ny = result[[str(h) for h in groups if h > t]].sum(axis=1)
+                true_gp = p_g / (p_g + p_ny)
+                p_score[g*10+t] = true_gp
+    return p_score
+
+#------------------------------------------------------------------------------
+# plot distribution of propensity score
+def plot_ps_distribution(p_score):
+    bin_width = 0.005
+    x_min = 0
+    x_max = 1
+
+    series1 = p_score[22]
+    series2 = p_score[23]
+    series3 = p_score[24]
+
+    plt.figure(figsize=(10, 6))
+
+    bins = np.arange(x_min, x_max + bin_width, bin_width)
+    plt.hist(
+        series1, 
+        bins = bins, 
+        density = True, 
+        alpha = 0.5, 
+        linewidth = 0, 
+        label = "g = 2, t = 2"
+        )
+    plt.hist(
+        series2, 
+        bins = bins, 
+        density = True, 
+        alpha = 0.4, 
+        linewidth = 0, 
+        label = "g = 2, t = 3"
+        )
+    plt.hist(
+        series3, 
+        bins = bins, 
+        density = True, 
+        alpha = 0.3, 
+        linewidth = 0, 
+        label = "g = 2, t = 4"
+        )
+    plt.xlim(x_min, x_max)
+    plt.xlabel("Generalized Propensity Score")
+    plt.ylabel("Density")
+    plt.legend(fontsize = 10)
+
+    project_root = Path.cwd()
+    figure_dir = project_root / "figure"
+    figure_dir.mkdir(parents=True, exist_ok=True)
+    plt.savefig(figure_dir / f"propensity_score.png", dpi=500)
+    plt.show()
+
+#------------------------------------------------------------------------------
+# plot the potential outcomes by treatment group for the baseline simulation
+T = 5
+N = 100000
+P = 100
+G = [2, 3, 4, 5]
+K_B = 20
+K_G = 20
+M_b = 1.5
+M_g = 1
+CF = True
+MC = False
+S = 0.7
+plot_potential_outcome(T, N, P, G, K_B, K_G, M_b, M_g)
+
+#------------------------------------------------------------------------------
+# plot the mean of covariates by treatment group for the baseline simulation
+T = 5
+N = 1000000
+P = 100
+G = [2, 3, 4, 5]
+K_B = 20
+K_G = 20
+M_b = 1.5
+M_g = 1
+plot_covariates_by_g(T, N, P, G, K_B, K_G, M_b, M_g)
+
+#------------------------------------------------------------------------------
+# plot the distribution of generalized propensity score for g = 2, t = 2, 
+# g = 2, t = 3, g = 2, t = 4, when N = 100000
+T = 5
+N = 100000
+P = 100
+G = [2, 3, 4, 5]
+K_B = 20
+K_G = 20
+M_b = 1.5
+M_g = 1
+p_score = generate_propensity_score(T, N, P, G, K_B, K_G, M_b, M_g)
+plot_ps_distribution(p_score)
+
+#------------------------------------------------------------------------------
+# The first simulation with P = 100
+T = 5
+N = 1000
+P = 100
+G = [2, 3, 4, 5]
+K_B = 20
+K_G = 20
+M_b = 1.5
+M_g = 1
+repeatation = 500
+count_g_pct(T, N, P, G, K_B, K_G, M_b, M_g, repeatation)
+total_simulation_result_1 = generate_simulation(
+    T, N, P, G, K_B, K_G, M_b, M_g, repeatation
+    )
+
+# plot distribution of ATT in simulation 1
+plot_simulation(total_simulation_result_1, "simulation_1")
+
+# print the mean and std of GATT estimates in simulation 1
+simulation_result_table(total_simulation_result_1)
+
+# plot the coefficients of LASSO / logit LASSO in simulation 1
+plot_simulation_coef(total_simulation_result_1, "simulation_1")
+
+#------------------------------------------------------------------------------
+# The second simulation with P = 200
+T = 5
+N = 1000
+P = 200
+G = [2, 3, 4, 5]
+K_B = 20
+K_G = 20
+M_b = 1.5
+M_g = 1
+repeatation = 500
+count_g_pct(T, N, P, G, K_B, K_G, M_b, M_g, repeatation)
+total_simulation_result_2 = generate_simulation(
+    T, N, P, G, K_B, K_G, M_b, M_g, repeatation
+    )
+
+# plot distribution of GATT in simulation 2
+plot_simulation(total_simulation_result_2, "simulation_2")
+
+# print the mean and std of GATT estimates in simulation 2
+simulation_result_table(total_simulation_result_2)
+
+#------------------------------------------------------------------------------
+# The third simulation with P = 500
+T = 5
+N = 1000
+P = 500
+G = [2, 3, 4, 5]
+K_B = 20
+K_G = 20
+M_b = 1.5
+M_g = 1
+repeatation = 500
+count_g_pct(T, N, P, G, K_B, K_G, M_b, M_g, repeatation)
+total_simulation_result_3 = generate_simulation(
+    T, N, P, G, K_B, K_G, M_b, M_g, repeatation
+    )
+
+# plot distribution of GATT in simulation 3
+plot_simulation(total_simulation_result_3, "simulation_3")
+
+# print the mean and std of GATT estimates in simulation 3
+simulation_result_table(total_simulation_result_3)
+
+\end{verbatim}
+
+\end{document}
