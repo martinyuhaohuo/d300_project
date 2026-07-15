@@ -69,12 +69,8 @@ In this simulation, cross-fitting does not substantially improve the finite-samp
 
 ## Installation
 
-Create the Conda environment:
+Create the Conda environment: conda env create -f environment.yml
 
-conda env create -f environment.yml
+Activate the environment: conda activate d300
 
-Activate the environment:
-
-conda activate d300
-
-Open the script.ipynb and execute the code in order.
+Open script.ipynb and execute the code in order.
